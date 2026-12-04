@@ -9,6 +9,7 @@
 struct regmap;
 
 struct lm75_priv {
+    struct device *hwmon_dev;
     struct regmap *regmap;
 };
 

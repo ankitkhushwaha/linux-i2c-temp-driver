@@ -22,6 +22,81 @@ static const struct regmap_config lm75_regmap_config = {
 	.val_bits = 16,
 };
 
+static const struct hwmon_channel_info *const lm75_info[] = {
+	HWMON_CHANNEL_INFO(chip, HWMON_C_REGISTER_TZ),
+	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT),
+	NULL,
+};
+
+static inline long lm75_reg_to_mc(int temp)
+{
+	return (((temp >> 7) * 1000) >> 1);
+}
+
+static umode_t lm75_is_visible(const void *drvdata,
+			       enum hwmon_sensor_types type, u32 attr,
+			       int channel)
+{
+	switch (type) {
+	case hwmon_temp:
+		switch (attr) {
+		case hwmon_temp_input:
+			return 0444;
+		default:
+			break;
+		}
+		break;
+	default:
+		break;
+	}
+	return 0;
+}
+
+static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
+		     int channel, long *val)
+{
+	struct lm75_priv *data = dev_get_drvdata(dev);
+	unsigned int regval;
+	int ret, reg;
+
+	switch (type) {
+	case hwmon_temp:
+		switch (attr) {
+		case hwmon_temp_input:
+			reg = LM75_REG_TEMP;
+			break;
+		default:
+			return -EINVAL;
+		}
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	ret = regmap_read(data->regmap, reg, &regval);
+	if (ret)
+		return ret;
+
+	*val = lm75_reg_to_mc(regval);
+	return 0;
+}
+
+// static int lm75_write(struct device *dev, enum hwmon_sensor_types type,
+// 		      u32 attr, int channel, long val)
+// {
+// }
+
+static const struct hwmon_ops lm75_hwmon_ops = {
+	.is_visible = lm75_is_visible,
+	.read = lm75_read,
+	// .write = lm75_write,
+};
+
+static const struct hwmon_chip_info lm75_chip_info = {
+	.ops = &lm75_hwmon_ops,
+	.info = lm75_info,
+};
+
 static int lm75_probe(struct i2c_client *client)
 {
 	struct lm75_priv *lm75_priv;
@@ -37,6 +112,11 @@ static int lm75_probe(struct i2c_client *client)
 	if (IS_ERR(lm75_priv->regmap))
 		return PTR_ERR(lm75_priv->regmap);
 
+	lm75_priv->hwmon_dev = devm_hwmon_device_register_with_info(
+		&client->dev, client->name, lm75_priv, &lm75_chip_info, NULL);
+	if (IS_ERR(lm75_priv->hwmon_dev))
+		return PTR_ERR(lm75_priv->hwmon_dev);
+
 	i2c_set_clientdata(client, lm75_priv);
 
 	pr_info("lm75 sensor probed\n");
@@ -46,11 +126,6 @@ static int lm75_probe(struct i2c_client *client)
 static void lm75_remove(struct i2c_client *client)
 {
 	pr_info("lm75 sensor removed\n");
-}
-
-static inline long lm75_reg_to_mc(int temp)
-{
-	return (((temp >> 7) * 1000) >> 1);
 }
 
 static const struct i2c_device_id lm75_idtable[] = {
@@ -66,6 +141,7 @@ static const struct of_device_id lm75_of_device_table[] = {
 MODULE_DEVICE_TABLE(of, lm75_of_device_table);
 
 static struct i2c_driver lm75_driver = {
+    .class = I2C_CLASS_HWMON,
     .probe = lm75_probe,
     .remove = lm75_remove,
     .driver =
