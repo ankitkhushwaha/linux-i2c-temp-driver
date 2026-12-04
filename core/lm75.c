@@ -53,34 +53,6 @@ static inline long lm75_reg_to_mc(int temp)
 	return (((temp >> 7) * 1000) >> 1);
 }
 
-static ssize_t temp_show(struct device *dev, struct device_attribute *attr,
-			 char *buf)
-{
-	struct lm75_priv *data = dev_get_drvdata(dev);
-	unsigned int regval, temp;
-	int ret;
-
-	ret = regmap_read(data->regmap, LM75_REG_TEMP, &regval);
-	if (ret) {
-		dev_err(dev, "failed to read temperature\n");
-		return ret;
-	}
-
-	temp = lm75_reg_to_mc(regval);
-
-	dev_info(dev, "temperature: %d\n", temp);
-	return sysfs_emit(buf, "%d\n", temp);
-}
-
-DEVICE_ATTR_RO(temp);
-
-static struct attribute *lm75_attrs[] = {
-	&dev_attr_temp.attr,
-	NULL,
-};
-
-ATTRIBUTE_GROUPS(lm75);
-
 static const struct i2c_device_id lm75_idtable[] = {
 	{ "lm75" },
 	{},
@@ -100,7 +72,6 @@ static struct i2c_driver lm75_driver = {
         {
             .name = MODULE_NAME,
             .of_match_table = lm75_of_device_table,
-            .dev_groups = lm75_groups,
         },
     .id_table = lm75_idtable,
 };
