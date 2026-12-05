@@ -17,9 +17,43 @@
 #define LM75_REG_HYST 0x02
 #define LM75_REG_OS 0x03
 
+static const struct regmap_range lm75_read_ranges[] = {
+	regmap_reg_range(LM75_REG_TEMP, LM75_REG_TEMP),
+	regmap_reg_range(LM75_REG_HYST, LM75_REG_OS),
+};
+
+static const struct regmap_access_table lm75_rd_table = {
+	.yes_ranges = lm75_read_ranges,
+	.n_yes_ranges = ARRAY_SIZE(lm75_read_ranges),
+};
+
+static const struct regmap_range lm75_write_ranges[] = {
+	regmap_reg_range(LM75_REG_HYST, LM75_REG_OS),
+};
+
+static const struct regmap_access_table lm75_wd_table = {
+	.yes_ranges = lm75_write_ranges,
+	.n_yes_ranges = ARRAY_SIZE(lm75_write_ranges),
+};
+
+static const struct regmap_range lm75_volatile_ranges[] = {
+	regmap_reg_range(LM75_REG_TEMP, LM75_REG_TEMP),
+};
+
+static const struct regmap_access_table lm75_volatile_table = {
+	.yes_ranges = lm75_volatile_ranges,
+	.n_yes_ranges = ARRAY_SIZE(lm75_volatile_ranges),
+};
+
 static const struct regmap_config lm75_regmap_config = {
 	.reg_bits = 8,
 	.val_bits = 16,
+	.max_register = LM75_REG_OS,
+	.rd_table = &lm75_rd_table,
+	.wr_table = &lm75_wd_table,
+	.volatile_table = &lm75_volatile_table,
+	.cache_type = REGCACHE_MAPLE,
+	.val_format_endian = REGMAP_ENDIAN_BIG,
 };
 
 static const struct hwmon_channel_info *const lm75_info[] = {
