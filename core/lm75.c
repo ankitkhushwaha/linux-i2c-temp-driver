@@ -9,6 +9,8 @@
 #include <linux/module.h>
 #include <linux/regmap.h>
 #include <linux/hwmon.h>
+#include <linux/mutex.h>
+#include <linux/jiffies.h>
 
 #include "lm75.h"
 
@@ -58,11 +60,12 @@ static const struct regmap_config lm75_regmap_config = {
 
 static const struct hwmon_channel_info *const lm75_info[] = {
 	HWMON_CHANNEL_INFO(chip, HWMON_C_REGISTER_TZ),
-	HWMON_CHANNEL_INFO(temp, HWMON_T_INPUT),
+	HWMON_CHANNEL_INFO(temp, HWMON_T_ENABLE | HWMON_T_INPUT | HWMON_T_MAX |
+					 HWMON_T_MAX_HYST),
 	NULL,
 };
 
-static inline long lm75_reg_to_mc(int temp)
+static inline long lm75_reg_to_mc(s16 temp)
 {
 	return (((temp >> 7) * 1000) >> 1);
 }
@@ -76,6 +79,10 @@ static umode_t lm75_is_visible(const void *drvdata,
 		switch (attr) {
 		case hwmon_temp_input:
 			return 0444;
+		case hwmon_temp_enable:
+		case hwmon_temp_max:
+		case hwmon_temp_max_hyst:
+			return 0644;
 		default:
 			break;
 		}
@@ -90,14 +97,33 @@ static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 		     int channel, long *val)
 {
 	struct lm75_priv *data = dev_get_drvdata(dev);
-	unsigned int regval;
+	unsigned int wait, regval;
 	int ret, reg;
 
 	switch (type) {
 	case hwmon_temp:
 		switch (attr) {
+		case hwmon_temp_enable:
+			*val = (data->conf) ? 0 : 1;
+			return 0;
 		case hwmon_temp_input:
+			if (data->conf & LM75_SHUTDOWN)
+				return -ENODATA;
+
+			if (time_before(data->ready_at, jiffies)) {
+				wait = data->ready_at - jiffies;
+				msleep(jiffies_to_msecs(wait));
+
+				if (data->conf & LM75_SHUTDOWN)
+					return -ENODATA;
+			}
 			reg = LM75_REG_TEMP;
+			break;
+		case hwmon_temp_max:
+			reg = LM75_REG_OS;
+			break;
+		case hwmon_temp_max_hyst:
+			reg = LM75_REG_HYST;
 			break;
 		default:
 			return -EINVAL;
@@ -115,15 +141,80 @@ static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 	return 0;
 }
 
-// static int lm75_write(struct device *dev, enum hwmon_sensor_types type,
-// 		      u32 attr, int channel, long val)
-// {
-// }
+static int lm75_reset(struct lm75_priv *data, long val)
+{
+	int ret;
+	mutex_lock(&data->lock);
+
+	bool want_shutdown = val;
+	bool is_shutdown = data->conf & LM75_SHUTDOWN;
+
+	if (want_shutdown == is_shutdown) {
+		pr_info("lm75 sensor already powered %s.\n",
+			want_shutdown ? "off" : "on");
+		goto skip;
+	}
+
+	ret = i2c_smbus_write_byte_data(data->client, LM75_REG_CONF, val);
+	if (ret < 0) {
+		pr_err("failed to reset\n");
+		goto fail;
+	}
+
+	data->conf = val;
+	if (!val) {
+		data->ready_at = jiffies + msecs_to_jiffies(300);
+		pr_debug("lm75: temp reading will be ready at : %lu\n",
+			 data->ready_at);
+	}
+	pr_debug("lm75 sensor powered %s.\n", val ? "off" : "on");
+	ret = 0;
+fail:
+skip:
+	mutex_unlock(&data->lock);
+	return ret;
+}
+
+static int lm75_write(struct device *dev, enum hwmon_sensor_types type,
+		      u32 attr, int channel, long val)
+{
+	struct lm75_priv *data = dev_get_drvdata(dev);
+	int temp, reg, ret;
+
+	switch (type) {
+	case hwmon_temp:
+		switch (attr) {
+		case hwmon_temp_enable:
+			if (val != 0 && val != 1)
+				return -EINVAL;
+			ret = lm75_reset(data, !val);
+			if (ret)
+				return ret;
+			return 0;
+		case hwmon_temp_max:
+			reg = LM75_REG_OS;
+			break;
+		case hwmon_temp_max_hyst:
+			reg = LM75_REG_HYST;
+			break;
+		default:
+			return -EINVAL;
+		}
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	temp = clamp_val(val, LM75_TEMP_MIN, LM75_TEMP_MAX);
+	temp = DIV_ROUND_CLOSEST(temp << 1, 1000) << 7;
+
+	return regmap_write(data->regmap, reg, temp);
+}
 
 static const struct hwmon_ops lm75_hwmon_ops = {
 	.is_visible = lm75_is_visible,
 	.read = lm75_read,
-	// .write = lm75_write,
+	.write = lm75_write,
 };
 
 static const struct hwmon_chip_info lm75_chip_info = {
@@ -148,9 +239,14 @@ static int lm75_probe(struct i2c_client *client)
 
 	lm75_priv->hwmon_dev = devm_hwmon_device_register_with_info(
 		&client->dev, client->name, lm75_priv, &lm75_chip_info, NULL);
+
 	if (IS_ERR(lm75_priv->hwmon_dev))
 		return PTR_ERR(lm75_priv->hwmon_dev);
 
+	lm75_priv->conf = 0x0;
+	lm75_priv->client = client;
+
+	mutex_init(&lm75_priv->lock);
 	i2c_set_clientdata(client, lm75_priv);
 
 	pr_info("lm75 sensor probed\n");
@@ -159,6 +255,8 @@ static int lm75_probe(struct i2c_client *client)
 
 static void lm75_remove(struct i2c_client *client)
 {
+	struct lm75_priv *lm75_priv = i2c_get_clientdata(client);
+	mutex_destroy(&lm75_priv->lock);
 	pr_info("lm75 sensor removed\n");
 }
 
