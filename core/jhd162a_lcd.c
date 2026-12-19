@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * charlcd driver ops for jhd162a character lcd
+ */
+
+#include <linux/delay.h>
+
+#include "charlcd.h"
+#include "jhd162a.h"
+
+#define DEFAULT_LCD_BWIDTH 40
+#define DEFAULT_LCD_HWIDTH 64
+
+/* LCD commands */
+#define LCD_CMD_DISPLAY_CLEAR 0x01 /* Clear entire display */
+
+#define LCD_CMD_ENTRY_MODE 0x04 /* Set entry mode */
+#define LCD_CMD_CURSOR_INC 0x02 /* Increment cursor */
+
+#define LCD_CMD_DISPLAY_CTRL 0x08 /* Display control */
+#define LCD_CMD_DISPLAY_ON 0x04 /* Set display on */
+#define LCD_CMD_CURSOR_ON 0x02 /* Set cursor on */
+#define LCD_CMD_BLINK_ON 0x01 /* Set blink on */
+
+#define LCD_CMD_SHIFT 0x10 /* Shift cursor/display */
+#define LCD_CMD_DISPLAY_SHIFT 0x08 /* Shift display instead of cursor */
+#define LCD_CMD_SHIFT_RIGHT 0x04 /* Shift display/cursor to the right */
+
+#define LCD_CMD_FUNCTION_SET 0x20 /* Set function */
+#define LCD_CMD_DATA_LEN_8BITS 0x10 /* Set data length to 8 bits */
+#define LCD_CMD_TWO_LINES 0x08 /* Set to two display lines */
+#define LCD_CMD_FONT_5X10_DOTS 0x04 /* Set char font to 5x10 dots */
+
+#define LCD_CMD_SET_CGRAM_ADDR 0x40 /* Set char generator RAM address */
+
+#define LCD_CMD_SET_DDRAM_ADDR 0x80 /* Set display data RAM address */
+
+int jhd162a_print(struct charlcd *lcd, int c)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	if (lcd->addr.x < jhd->bwidth) {
+		jhd->write_data(lcd, c);
+		return 0;
+	}
+	return 1;
+}
+
+int jhd162a_shift_cursor(struct charlcd *lcd, enum charlcd_shift_dir dir)
+{
+	return 0;
+}
+
+int jhd162a_shift_display(struct charlcd *lcd, enum charlcd_shift_dir dir)
+{
+	return 0;
+}
+
+int jhd162a_display(struct charlcd *lcd, enum charlcd_onoff on)
+{
+	return 0;
+}
+int jhd162a_blink(struct charlcd *lcd, enum charlcd_onoff on)
+{
+	return 0;
+}
+int jhd162a_fontsize(struct charlcd *lcd, enum charlcd_fontsize size)
+{
+	return 0;
+}
+int jhd162a_lines(struct charlcd *lcd, enum charlcd_lines lines)
+{
+	return 0;
+}
+int jhd162a_redefine_char(struct charlcd *lcd, char *esc)
+{
+	return 0;
+}
+int jhd162a_cursor(struct charlcd *lcd, enum charlcd_onoff on)
+{
+	return 0;
+}
+int jhd162a_gotoxy(struct charlcd *lcd, unsigned int x, unsigned int y)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+	unsigned int addr;
+
+	addr = x < 40 ? x : jhd->bwidth - 1;
+	if (y & 1)
+		addr += jhd->hwidth;
+
+	jhd->write_cmd(lcd, LCD_CMD_SET_DDRAM_ADDR | addr);
+	msleep_interruptible(1);
+
+	return 0;
+}
+
+int jhd162a_home(struct charlcd *lcd)
+{
+	return jhd162a_gotoxy(lcd, 0, 0);
+}
+
+int jhd162a_clear_display(struct charlcd *lcd)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	jhd->write_cmd(lcd, LCD_CMD_DISPLAY_CLEAR);
+	msleep_interruptible(2);
+
+	return jhd162a_home(lcd);
+}
+
+int jhd162a_init_display(struct charlcd *lcd)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+	unsigned int init;
+
+	/*
+	 * default settings
+	 * 4 bit mode
+	 * display on, cursor off, blink off
+	 * Backlight on
+	 */
+	jhd->flags = ((lcd->height > 1) ? LCD_FLAG_N : 0) | LCD_FLAG_D;
+
+	msleep_interruptible(20); /* wait after power up */
+
+	/* 8 bit mode */
+	init = (LCD_CMD_FUNCTION_SET | LCD_CMD_DATA_LEN_8BITS) >> 4;
+
+	jhd->write_cmd_raw(lcd, init);
+	msleep_interruptible(10);
+
+	jhd->write_cmd_raw(lcd, init);
+	msleep_interruptible(1);
+
+	jhd->write_cmd_raw(lcd, init);
+	msleep_interruptible(1);
+
+	/* function set - 4 bit mode */
+	jhd->write_cmd_raw(lcd, LCD_CMD_FUNCTION_SET >> 4);
+	msleep_interruptible(1);
+
+	/* set font and lines */
+	jhd->write_cmd(lcd, LCD_CMD_FUNCTION_SET | LCD_CMD_TWO_LINES);
+	msleep_interruptible(1);
+
+	/* display off, cursor off, blink off */
+	jhd->write_cmd(lcd, LCD_CMD_DISPLAY_CTRL);
+	msleep_interruptible(1);
+
+	/* display on, cursor off, blink off */
+	jhd->write_cmd(
+		lcd,
+		LCD_CMD_DISPLAY_CTRL |
+			((jhd->flags & LCD_FLAG_D) ? LCD_CMD_DISPLAY_ON : 0) |
+			((jhd->flags & LCD_FLAG_C) ? LCD_CMD_CURSOR_ON : 0) |
+			((jhd->flags & LCD_FLAG_B) ? LCD_CMD_BLINK_ON : 0));
+	msleep_interruptible(1);
+
+	/* entry mode set : increment, cursor shifting */
+	jhd->write_cmd(lcd, LCD_CMD_ENTRY_MODE | LCD_CMD_CURSOR_INC);
+	msleep_interruptible(1);
+
+	/* display clear */
+	jhd162a_clear_display(lcd);
+
+	return 0;
+}
+
+static const struct charlcd_ops jhd162a_ops = {
+	.init_display = jhd162a_init_display,
+	.print = jhd162a_print,
+	.gotoxy = jhd162a_gotoxy,
+	.home = jhd162a_home,
+	.clear_display = jhd162a_clear_display,
+	.shift_cursor = jhd162a_shift_cursor,
+	.shift_display = jhd162a_shift_display,
+	.shift_display = jhd162a_shift_display,
+	.display = jhd162a_display,
+	.cursor = jhd162a_cursor,
+	.blink = jhd162a_blink,
+	.fontsize = jhd162a_fontsize,
+	.lines = jhd162a_lines,
+	.redefine_char = jhd162a_redefine_char,
+};
+
+int jhd162a_register(struct charlcd *lcd)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+	jhd->bwidth = DEFAULT_LCD_BWIDTH;
+	jhd->hwidth = DEFAULT_LCD_HWIDTH;
+
+	lcd->ops = &jhd162a_ops;
+	return charlcd_register(lcd);
+}
+
+void jhd162a_unregister(struct charlcd *lcd)
+{
+	charlcd_unregister(lcd);
+	charlcd_free(lcd);
+}

@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: GPL-2.0
 obj-m += lm75_drv.o
+obj-m += lcd_drv.o
+
+CONFIG_JHD162A ?= n
 
 lm75_drv-y := core/lm75.o
+lcd_drv-$(CONFIG_JHD162A) += core/jhd162a.o core/jhd162a_lcd.o
 
 ccflags-y += -DDEBUG -I$(src)/include
+ccflags-$(CONFIG_JHD162A) += -I$(srctree)/drivers/auxdisplay -DCONFIG_JHD162A=1
 
 HOSTDIR := /lib/modules/$(shell uname -r)/build
 
