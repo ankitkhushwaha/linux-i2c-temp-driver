@@ -124,15 +124,19 @@ static int jhd162a_cursor(struct charlcd *lcd, enum charlcd_onoff on)
 	return 0;
 }
 
+static void jhd162a_set_function(struct charlcd *lcd)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+	unsigned int flags;
 
-int jhd162a_fontsize(struct charlcd *lcd, enum charlcd_fontsize size)
-{
-	return 0;
+	flags = LCD_CMD_FUNCTION_SET |
+		((jhd->flags & LCD_FLAG_F) ? LCD_CMD_FONT_5X10_DOTS : 0) |
+		((jhd->flags & LCD_FLAG_N) ? LCD_CMD_TWO_LINES : 0);
+
+	pr_info("function-set: flags: 0x%x\n", flags);
+	jhd->write_cmd(lcd, flags);
 }
-int jhd162a_lines(struct charlcd *lcd, enum charlcd_lines lines)
-{
-	return 0;
-}
+
 int jhd162a_redefine_char(struct charlcd *lcd, char *esc)
 {
 	return 0;
@@ -215,18 +219,22 @@ int jhd162a_shift_display(struct charlcd *lcd, enum charlcd_shift_dir dir)
 	return 0;
 }
 
-int jhd162a_init_display(struct charlcd *lcd)
+static int jhd162a_init_display(struct charlcd *lcd)
 {
 	struct jhd162a *jhd = lcd->drvdata;
 	unsigned int init;
 
-	/*
-	 * default settings
-	 * 4 bit mode
-	 * display on, cursor off, blink off
-	 * Backlight on
-	 */
-	jhd->flags = ((lcd->height > 1) ? LCD_FLAG_N : 0) | LCD_FLAG_D;
+	if (!jhd->reinit) {
+		/*
+    	 * default settings
+    	 * 4 bit mode
+    	 * display on, cursor off, blink off
+    	 * Backlight on, 2 lines, small font
+    	 */
+		jhd->flags = ((lcd->height > 1) ? LCD_FLAG_N : 0) | LCD_FLAG_D |
+			     LCD_FLAG_C | LCD_FLAG_B;
+	}
+	jhd->reinit = false;
 
 	msleep_interruptible(20); /* wait after power up */
 
@@ -247,7 +255,7 @@ int jhd162a_init_display(struct charlcd *lcd)
 	msleep_interruptible(1);
 
 	/* set font and lines */
-	jhd->write_cmd(lcd, LCD_CMD_FUNCTION_SET | LCD_CMD_TWO_LINES);
+	jhd162a_set_function(lcd);
 	msleep_interruptible(1);
 
 	jhd162a_display_mode(lcd);
@@ -261,6 +269,70 @@ int jhd162a_init_display(struct charlcd *lcd)
 	jhd162a_clear_display(lcd);
 
 	return 0;
+}
+
+static int jhd162a_mode_apply(struct charlcd *lcd)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	pr_warn("mode: lines:%d , font:%s ; display re-initialized and cleared\n",
+		(jhd->flags & LCD_FLAG_N) ? 2 : 1,
+		(jhd->flags & LCD_FLAG_F) ? "large" : "small");
+
+	jhd->reinit = true;
+	lcd->addr.x = 0;
+	lcd->addr.y = 0;
+	return jhd162a_init_display(lcd);
+}
+
+static int jhd162a_fontsize(struct charlcd *lcd, enum charlcd_fontsize size)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	switch (size) {
+	case CHARLCD_FONTSIZE_LARGE:
+		jhd->flags |= LCD_FLAG_F;
+
+		/*
+		 * according to datasheet,
+		 * Large font can't be used with LINES_2
+		 */
+		jhd->flags &= ~LCD_FLAG_N;
+		break;
+	case CHARLCD_FONTSIZE_SMALL:
+		jhd->flags &= ~LCD_FLAG_F;
+		jhd->flags |= LCD_FLAG_N;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	lcd->height = (size == CHARLCD_FONTSIZE_LARGE) ? 1 : 2;
+	return jhd162a_mode_apply(lcd);
+}
+
+static int jhd162a_lines(struct charlcd *lcd, enum charlcd_lines lines)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	switch (lines) {
+	case CHARLCD_LINES_2:
+		jhd->flags |= LCD_FLAG_N;
+		/*
+		 * according to datasheet,
+		 * Large font can't be used with LINES_2
+		 */
+		jhd->flags &= ~LCD_FLAG_F;
+		break;
+	case CHARLCD_LINES_1:
+		jhd->flags &= ~LCD_FLAG_N;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	lcd->height = (lines == CHARLCD_LINES_2) ? 2 : 1;
+	return jhd162a_mode_apply(lcd);
 }
 
 static const struct charlcd_ops jhd162a_ops = {
@@ -286,6 +358,7 @@ int jhd162a_register(struct charlcd *lcd)
 	jhd->bwidth = DEFAULT_LCD_BWIDTH;
 	jhd->hwidth = DEFAULT_LCD_HWIDTH;
 
+	jhd->reinit = false;
 	lcd->ops = &jhd162a_ops;
 	return charlcd_register(lcd);
 }

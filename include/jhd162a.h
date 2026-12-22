@@ -21,6 +21,7 @@ struct jhd162a {
 	int bwidth;
 	int hwidth;
 	unsigned int flags;
+	bool reinit;
 	void (*write_data)(struct charlcd *lcd, int data);
 	void (*write_cmd)(struct charlcd *lcd, int cmd);
 	void (*write_cmd_raw)(struct charlcd *lcd, int cmd);
