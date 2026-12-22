@@ -171,6 +171,50 @@ int jhd162a_clear_display(struct charlcd *lcd)
 	return jhd162a_home(lcd);
 }
 
+static int jhd162a_shift_cursor(struct charlcd *lcd, enum charlcd_shift_dir dir)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+
+	pr_debug("shift-cursor: dir:%s\n",
+		 dir == CHARLCD_SHIFT_LEFT ? "left" : "right");
+
+	switch (dir) {
+	case CHARLCD_SHIFT_LEFT:
+		if (lcd->addr.x < jhd->bwidth)
+			return jhd162a_gotoxy(lcd, lcd->addr.x - 1,
+					      lcd->addr.y);
+		break;
+	case CHARLCD_SHIFT_RIGHT:
+		if (lcd->addr.x < (jhd->bwidth - 1))
+			return jhd162a_gotoxy(lcd, lcd->addr.x + 1,
+					      lcd->addr.y);
+		break;
+	}
+
+	return -EINVAL;
+}
+
+int jhd162a_shift_display(struct charlcd *lcd, enum charlcd_shift_dir dir)
+{
+	struct jhd162a *jhd = lcd->drvdata;
+	unsigned int flags = LCD_CMD_SHIFT | LCD_CMD_DISPLAY_SHIFT;
+
+	switch (dir) {
+	case CHARLCD_SHIFT_LEFT:
+		break;
+	case CHARLCD_SHIFT_RIGHT:
+		flags |= LCD_CMD_SHIFT_RIGHT;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	pr_debug("shift-display: dir:%s flags:0x%x\n",
+		 dir == CHARLCD_SHIFT_LEFT ? "left" : "right", flags);
+	jhd->write_cmd(lcd, flags);
+	return 0;
+}
+
 int jhd162a_init_display(struct charlcd *lcd)
 {
 	struct jhd162a *jhd = lcd->drvdata;
