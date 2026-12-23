@@ -72,7 +72,7 @@ static void jhd162a_write_cmd_raw_gpio4(struct charlcd *lcd, int cmd)
 	jhd162a_strobe_gpio(jhd);
 }
 
-static int jhd162a_probe(struct platform_device *pdev)
+int jhd162a_hw_init(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	struct jhd162a *jhd;
@@ -137,19 +137,34 @@ static int jhd162a_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, lcd);
 
-	dev_info(dev, "lcd driver probed\n");
 	return 0;
-
 fail:
 	charlcd_free(lcd);
-	dev_info(dev, "lcd driver failed to probe\n");
 	return ret;
+}
+
+void jhd162a_hw_deinit(struct platform_device *pdev)
+{
+	struct charlcd *lcd = platform_get_drvdata(pdev);
+	jhd162a_unregister(lcd);
+}
+
+static int jhd162a_probe(struct platform_device *pdev)
+{
+	int ret;
+
+	ret = jhd162a_hw_init(pdev);
+	if (ret) {
+		dev_err(&pdev->dev, "jhd162a lcd driver failed to probe\n");
+		return ret;
+	}
+	dev_info(&pdev->dev, "jhd162a lcd driver probed\n");
+	return 0;
 }
 
 static void jhd162a_remove(struct platform_device *pdev)
 {
-	struct charlcd *lcd = platform_get_drvdata(pdev);
-	jhd162a_unregister(lcd);
+	jhd162a_hw_deinit(pdev);
 	dev_info(&pdev->dev, "lcd driver removed\n");
 }
 

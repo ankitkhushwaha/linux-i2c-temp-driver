@@ -93,6 +93,30 @@ static umode_t lm75_is_visible(const void *drvdata,
 	return 0;
 }
 
+int lm75_temp_raw_read(struct device *dev, long *val)
+{
+	struct lm75_priv *data = dev_get_drvdata(dev);
+	unsigned int wait, regval;
+	int ret;
+
+	if (data->conf & LM75_SHUTDOWN)
+		return -ENODATA;
+
+	if (time_before(data->ready_at, jiffies)) {
+		wait = data->ready_at - jiffies;
+		msleep(jiffies_to_msecs(wait));
+
+		if (data->conf & LM75_SHUTDOWN)
+			return -ENODATA;
+	}
+	ret = regmap_read(data->regmap, LM75_REG_TEMP, &regval);
+	if (ret)
+		return ret;
+
+	*val = lm75_reg_to_mc(regval);
+	return 0;
+}
+
 static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 		     int channel, long *val)
 {
@@ -222,7 +246,7 @@ static const struct hwmon_chip_info lm75_chip_info = {
 	.info = lm75_info,
 };
 
-static int lm75_probe(struct i2c_client *client)
+int lm75_hw_init(struct i2c_client *client)
 {
 	struct lm75_priv *lm75_priv;
 
@@ -249,14 +273,31 @@ static int lm75_probe(struct i2c_client *client)
 	mutex_init(&lm75_priv->lock);
 	i2c_set_clientdata(client, lm75_priv);
 
+	return 0;
+}
+
+void lm75_hw_deinit(struct i2c_client *client)
+{
+	struct lm75_priv *lm75_priv = i2c_get_clientdata(client);
+	mutex_destroy(&lm75_priv->lock);
+}
+
+static int lm75_probe(struct i2c_client *client)
+{
+	int ret;
+
+	ret = lm75_hw_init(client);
+	if (ret) {
+		dev_err(&client->dev, "lm75 sensor failed to probe\n");
+		return ret;
+	}
 	pr_info("lm75 sensor probed\n");
 	return 0;
 }
 
 static void lm75_remove(struct i2c_client *client)
 {
-	struct lm75_priv *lm75_priv = i2c_get_clientdata(client);
-	mutex_destroy(&lm75_priv->lock);
+	lm75_hw_deinit(client);
 	pr_info("lm75 sensor removed\n");
 }
 

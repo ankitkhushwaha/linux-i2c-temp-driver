@@ -23,4 +23,9 @@ struct lm75_priv {
 #define LM75_TEMP_MAX 125000
 #define LM75_SHUTDOWN 0x1
 
+int lm75_hw_init(struct i2c_client *client);
+void lm75_hw_deinit(struct i2c_client *client);
+
+int lm75_temp_raw_read(struct device *dev, long *val);
+
 #endif  /* __LM75_H__ */
