@@ -4,7 +4,7 @@
 #define __JHD162A_H__
 
 struct charlcd;
-struct platform_device;
+struct device;
 
 enum jhd162a_pins {
 	PIN_DATA4,
@@ -31,7 +31,7 @@ struct jhd162a {
 int jhd162a_register(struct charlcd *lcd);
 void jhd162a_unregister(struct charlcd *lcd);
 
-int jhd162a_hw_init(struct platform_device *pdev);
-void jhd162a_hw_deinit(struct platform_device *pdev);
+int jhd162a_hw_init(struct device *dev);
+void jhd162a_hw_deinit(struct device *dev);
 
 #endif  /* __JHD162A_H__ */
