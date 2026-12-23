@@ -1,0 +1,43 @@
+/ {
+    lcd: auxdisplay {
+    	compatible = "jhd,jhd162A";
+    	pinctrl-names = "default";
+    	pinctrl-0 = <&jhd_pinctrl>;
+
+        data-gpios = <&gpio2 6 GPIO_ACTIVE_HIGH>,
+                     <&gpio2 7 GPIO_ACTIVE_HIGH>,
+                     <&gpio2 8 GPIO_ACTIVE_HIGH>,
+                     <&gpio2 9 GPIO_ACTIVE_HIGH>;
+        rs-gpios = <&gpio2 10 GPIO_ACTIVE_HIGH>;
+        enable-gpios = <&gpio2 11 GPIO_ACTIVE_HIGH>;
+        display-height-chars = <2>;
+        display-width-chars = <16>;
+    };
+
+    temp-lcd {
+    	compatible = "beaglebone,temp-lcd";
+    	sensor  = <&lm75>;
+    	display = <&lcd>;
+    };
+};
+
+&i2c2 {
+	lm75: temperature-sensor@48 {
+		compatible = "maxim,lm75";
+		reg = <0x48>;
+	};
+};
+
+&am33xx_pinmux {
+	jhd_pinctrl: jhd_lcd_pinctrl {
+		pinctrl-single,pins = <
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA0, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA1, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA2, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA3, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA4, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA5, PIN_OUTPUT, MUX_MODE7)
+				AM33XX_PADCONF(AM335X_PIN_LCD_DATA6, PIN_OUTPUT, MUX_MODE7)
+		>;
+	};
+};
