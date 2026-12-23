@@ -308,7 +308,7 @@ static const struct i2c_device_id lm75_idtable[] = {
 MODULE_DEVICE_TABLE(i2c, lm75_idtable);
 
 static const struct of_device_id lm75_of_device_table[] = {
-	{ .compatible = "analog,lm75" },
+	{ .compatible = "maxim,lm75" },
 	{},
 };
 MODULE_DEVICE_TABLE(of, lm75_of_device_table);
