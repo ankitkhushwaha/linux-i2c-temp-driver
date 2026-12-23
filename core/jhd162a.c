@@ -150,6 +150,7 @@ static void jhd162a_remove(struct platform_device *pdev)
 {
 	struct charlcd *lcd = platform_get_drvdata(pdev);
 	jhd162a_unregister(lcd);
+	dev_info(&pdev->dev, "lcd driver removed\n");
 }
 
 static const struct of_device_id of_match_table[] = {

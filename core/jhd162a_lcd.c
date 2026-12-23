@@ -35,7 +35,7 @@
 
 #define LCD_CMD_SET_DDRAM_ADDR 0x80 /* Set display data RAM address */
 
-int jhd162a_print(struct charlcd *lcd, int c)
+static int jhd162a_print(struct charlcd *lcd, int c)
 {
 	struct jhd162a *jhd = lcd->drvdata;
 
@@ -141,14 +141,13 @@ int jhd162a_redefine_char(struct charlcd *lcd, char *esc)
 {
 	return 0;
 }
-int jhd162a_cursor(struct charlcd *lcd, enum charlcd_onoff on)
-{
-	return 0;
-}
-int jhd162a_gotoxy(struct charlcd *lcd, unsigned int x, unsigned int y)
+
+static int jhd162a_gotoxy(struct charlcd *lcd, unsigned int x, unsigned int y)
 {
 	struct jhd162a *jhd = lcd->drvdata;
 	unsigned int addr;
+
+	pr_debug("goto: x:%d y:%d\n", x, y);
 
 	addr = x < 40 ? x : jhd->bwidth - 1;
 	if (y & 1)
@@ -160,12 +159,12 @@ int jhd162a_gotoxy(struct charlcd *lcd, unsigned int x, unsigned int y)
 	return 0;
 }
 
-int jhd162a_home(struct charlcd *lcd)
+static int jhd162a_home(struct charlcd *lcd)
 {
 	return jhd162a_gotoxy(lcd, 0, 0);
 }
 
-int jhd162a_clear_display(struct charlcd *lcd)
+static int jhd162a_clear_display(struct charlcd *lcd)
 {
 	struct jhd162a *jhd = lcd->drvdata;
 

@@ -287,5 +287,6 @@ static struct i2c_driver lm75_driver = {
 module_i2c_driver(lm75_driver);
 
 MODULE_AUTHOR("Ankit khushwaha <ankitkhushwaha.dev@gmail.com>");
-MODULE_DESCRIPTION("driver for LM75 temp sensor");
+MODULE_DESCRIPTION(
+	"driver for LM75 temp sensor with optional character LCD support");
 MODULE_LICENSE("GPL v2");
