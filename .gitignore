@@ -6,3 +6,5 @@
 *.order
 *.symvers
 *o.d
+*.dts
+*.dtb
