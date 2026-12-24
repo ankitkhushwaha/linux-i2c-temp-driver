@@ -11,6 +11,7 @@
 #include <linux/version.h>
 #include <linux/mod_devicetable.h>
 #include <linux/delay.h>
+#include <linux/slab.h>
 
 #include "charlcd.h"
 #include "jhd162a.h"
@@ -72,7 +73,7 @@ static void jhd162a_write_cmd_raw_gpio4(struct charlcd *lcd, int cmd)
 	jhd162a_strobe_gpio(jhd);
 }
 
-int jhd162a_hw_init(struct device *dev)
+int jhd162a_hw_init(struct device *dev, struct charlcd **out)
 {
 	struct jhd162a *jhd;
 	struct charlcd *lcd;
@@ -86,45 +87,43 @@ int jhd162a_hw_init(struct device *dev)
 	if (!lcd)
 		return -ENOMEM;
 
-	jhd = devm_kzalloc(dev, sizeof(*jhd), GFP_KERNEL);
-	if (!jhd)
-		goto fail;
+	jhd = kzalloc(sizeof(*jhd), GFP_KERNEL);
+	if (!jhd) {
+		ret = -ENOMEM;
+		goto charlcd_free;
+	}
 
 	lcd->drvdata = jhd;
+	jhd->datawidth = datawidth;
 
 	for (i = 0; i < datawidth; i++) {
-		jhd->pins[i] =
-			devm_gpiod_get_index(dev, "data", i, GPIOD_OUT_LOW);
+		jhd->pins[i] = gpiod_get_index(dev, "data", i, GPIOD_OUT_LOW);
 		if (IS_ERR(jhd->pins[i])) {
 			ret = PTR_ERR(jhd->pins[i]);
-			goto fail;
+			goto put_data_gpio;
 		}
 	}
 
-	jhd->pins[PIN_CTRL_RS] = devm_gpiod_get(dev, "rs", GPIOD_OUT_LOW);
+	jhd->pins[PIN_CTRL_RS] = gpiod_get(dev, "rs", GPIOD_OUT_LOW);
 	if (IS_ERR(jhd->pins[PIN_CTRL_RS])) {
 		ret = PTR_ERR(jhd->pins[PIN_CTRL_RS]);
-		goto fail;
+		goto put_data_gpio;
 	}
 
-	jhd->pins[PIN_CTRL_E] = devm_gpiod_get(dev, "enable", GPIOD_OUT_LOW);
+	jhd->pins[PIN_CTRL_E] = gpiod_get(dev, "enable", GPIOD_OUT_LOW);
 	if (IS_ERR(jhd->pins[PIN_CTRL_E])) {
 		ret = PTR_ERR(jhd->pins[PIN_CTRL_E]);
-		goto fail;
+		goto put_rs_gpio;
 	}
 
 	ret = device_property_read_u32(dev, "display-height-chars",
 				       &lcd->height);
 	if (ret < 0)
-		goto fail;
+		goto put_enable_gpio;
 
 	ret = device_property_read_u32(dev, "display-width-chars", &lcd->width);
 	if (ret < 0)
-		goto fail;
-
-	ret = device_property_read_u32(dev, "display-width-chars", &lcd->width);
-	if (ret < 0)
-		goto fail;
+		goto put_enable_gpio;
 
 	jhd->write_data = jhd162a_write_data_gpio4;
 	jhd->write_cmd = jhd162a_write_cmd_gpio4;
@@ -132,20 +131,38 @@ int jhd162a_hw_init(struct device *dev)
 
 	ret = jhd162a_register(lcd);
 	if (ret < 0)
-		goto fail;
+		goto put_enable_gpio;
 
-	dev_set_drvdata(dev, lcd);
+	*out = lcd;
 
 	return 0;
-fail:
+
+put_enable_gpio:
+	gpiod_put(jhd->pins[PIN_CTRL_E]);
+put_rs_gpio:
+	gpiod_put(jhd->pins[PIN_CTRL_RS]);
+put_data_gpio:
+	kfree(jhd);
+	while (--i >= 0)
+		gpiod_put(jhd->pins[i]);
+charlcd_free:
 	charlcd_free(lcd);
 	return ret;
 }
 
-void jhd162a_hw_deinit(struct device *dev)
+void jhd162a_hw_deinit(struct charlcd *lcd)
 {
-	struct charlcd *lcd = dev_get_drvdata(dev);
+	struct jhd162a *jhd = lcd->drvdata;
+	int i;
+
 	jhd162a_unregister(lcd);
+	gpiod_put(jhd->pins[PIN_CTRL_E]);
+	gpiod_put(jhd->pins[PIN_CTRL_RS]);
+	for (i = 0; i < jhd->datawidth; i++)
+		gpiod_put(jhd->pins[i]);
+
+	kfree(jhd);
+	charlcd_free(lcd);
 }
 
 #if !IS_ENABLED(CONFIG_JHD162A_LCD_TEMP)
@@ -153,12 +170,15 @@ static int jhd162a_probe(struct platform_device *pdev)
 {
 	int ret;
 	struct device *dev = &pdev->dev;
+	struct charlcd *lcd;
 
-	ret = jhd162a_hw_init(dev);
+	ret = jhd162a_hw_init(dev, &lcd);
 	if (ret) {
 		dev_err(dev, "jhd162a lcd driver failed to probe\n");
 		return ret;
 	}
+
+	dev_set_drvdata(dev, lcd);
 	dev_info(dev, "jhd162a lcd driver probed\n");
 	return 0;
 }
@@ -166,8 +186,9 @@ static int jhd162a_probe(struct platform_device *pdev)
 static void jhd162a_remove(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
+	struct charlcd *lcd = dev_get_drvdata(dev);
 
-	jhd162a_hw_deinit(dev);
+	jhd162a_hw_deinit(lcd);
 	dev_info(dev, "lcd driver removed\n");
 }
 

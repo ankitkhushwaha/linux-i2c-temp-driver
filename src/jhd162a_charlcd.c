@@ -365,5 +365,4 @@ int jhd162a_register(struct charlcd *lcd)
 void jhd162a_unregister(struct charlcd *lcd)
 {
 	charlcd_unregister(lcd);
-	charlcd_free(lcd);
 }

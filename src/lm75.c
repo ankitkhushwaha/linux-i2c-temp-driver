@@ -11,6 +11,7 @@
 #include <linux/hwmon.h>
 #include <linux/mutex.h>
 #include <linux/jiffies.h>
+#include <linux/slab.h>
 
 #include "lm75.h"
 
@@ -258,23 +259,27 @@ static const struct hwmon_chip_info lm75_chip_info = {
 int lm75_hw_init(struct i2c_client *client)
 {
 	struct lm75_priv *lm75_priv;
+	int ret;
 
 	if (!i2c_check_functionality(client->adapter, I2C_FUNC_SMBUS_BYTE))
 		return -EOPNOTSUPP;
 
-	lm75_priv = devm_kmalloc(&client->dev, sizeof(*lm75_priv), GFP_KERNEL);
+	lm75_priv = kmalloc(sizeof(*lm75_priv), GFP_KERNEL);
 	if (!lm75_priv)
 		return -ENOMEM;
 
-	lm75_priv->regmap = devm_regmap_init_i2c(client, &lm75_regmap_config);
-	if (IS_ERR(lm75_priv->regmap))
-		return PTR_ERR(lm75_priv->regmap);
+	lm75_priv->regmap = regmap_init_i2c(client, &lm75_regmap_config);
+	if (IS_ERR(lm75_priv->regmap)) {
+		ret = PTR_ERR(lm75_priv->regmap);
+		goto free_mem;
+	}
 
-	lm75_priv->hwmon_dev = devm_hwmon_device_register_with_info(
+	lm75_priv->hwmon_dev = hwmon_device_register_with_info(
 		&client->dev, client->name, lm75_priv, &lm75_chip_info, NULL);
-
-	if (IS_ERR(lm75_priv->hwmon_dev))
-		return PTR_ERR(lm75_priv->hwmon_dev);
+	if (IS_ERR(lm75_priv->hwmon_dev)) {
+		ret = PTR_ERR(lm75_priv->hwmon_dev);
+		goto regmap_release;
+	}
 
 	lm75_priv->conf = 0x0;
 	lm75_priv->client = client;
@@ -283,12 +288,21 @@ int lm75_hw_init(struct i2c_client *client)
 	i2c_set_clientdata(client, lm75_priv);
 
 	return 0;
+regmap_release:
+	regmap_exit(lm75_priv->regmap);
+free_mem:
+	kfree(lm75_priv);
+	return ret;
 }
 
 void lm75_hw_deinit(struct i2c_client *client)
 {
 	struct lm75_priv *lm75_priv = i2c_get_clientdata(client);
+
 	mutex_destroy(&lm75_priv->lock);
+	hwmon_device_unregister(lm75_priv->hwmon_dev);
+	regmap_exit(lm75_priv->regmap);
+	kfree(lm75_priv);
 }
 
 #if !IS_ENABLED(CONFIG_JHD162A_LCD_TEMP)

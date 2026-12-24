@@ -21,6 +21,7 @@ struct jhd162a {
 	struct gpio_desc *pins[PIN_NUM];
 	int bwidth;
 	int hwidth;
+	int datawidth;
 	unsigned int flags;
 	bool reinit;
 	void (*write_data)(struct charlcd *lcd, int data);
@@ -31,7 +32,7 @@ struct jhd162a {
 int jhd162a_register(struct charlcd *lcd);
 void jhd162a_unregister(struct charlcd *lcd);
 
-int jhd162a_hw_init(struct device *dev);
-void jhd162a_hw_deinit(struct device *dev);
+int jhd162a_hw_init(struct device *dev, struct charlcd **lcd);
+void jhd162a_hw_deinit(struct charlcd *lcd);
 
 #endif  /* __JHD162A_H__ */
