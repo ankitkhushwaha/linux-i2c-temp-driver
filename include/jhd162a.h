@@ -34,6 +34,8 @@ struct jhd162a {
 	int bwidth;
 	int hwidth;
 	int datawidth;
+	int display_width;
+	int display_height;
 	unsigned int flags;
 	bool reinit;
 	void (*write_data)(struct jhd162a *jhd, int data);
@@ -44,6 +46,8 @@ struct jhd162a {
 
 int jhd162a_register(struct charlcd *lcd);
 void jhd162a_unregister(struct charlcd *lcd);
+int jhd162a_hw_init(struct device *dev, struct jhd162a **jhd);
+void jhd162a_hw_deinit(struct jhd162a *jhd);
 
 
 void jhd162a_set_function(struct jhd162a *jhd);
