@@ -29,6 +29,8 @@ struct lm75_priv {
 #define LM75_REG_HYST 0x02
 #define LM75_REG_OS 0x03
 
+#define MAX_WAIT_MS 300
+
 static const struct regmap_range lm75_read_ranges[] = {
 	regmap_reg_range(LM75_REG_TEMP, LM75_REG_TEMP),
 	regmap_reg_range(LM75_REG_HYST, LM75_REG_OS),
@@ -103,22 +105,34 @@ static umode_t lm75_is_visible(const void *drvdata,
 	return 0;
 }
 
-int lm75_temp_raw_read(struct device *dev, long *val)
+static int temp_data_ready(struct lm75_priv *data)
 {
-	struct lm75_priv *data = dev_get_drvdata(dev);
-	unsigned int wait, regval;
-	int ret;
+	unsigned long wait;
 
 	if (data->conf & LM75_SHUTDOWN)
 		return -ENODATA;
 
-	if (time_before(data->ready_at, jiffies)) {
-		wait = data->ready_at - jiffies;
-		msleep(jiffies_to_msecs(wait));
+	if (time_after(data->ready_at, jiffies)) {
+		wait = jiffies_to_msecs(data->ready_at - jiffies);
+		wait = min_t(unsigned long, wait, MAX_WAIT_MS);
 
+		msleep_interruptible(wait);
 		if (data->conf & LM75_SHUTDOWN)
 			return -ENODATA;
 	}
+	return 0;
+}
+
+int lm75_temp_raw_read(struct device *dev, long *val)
+{
+	struct lm75_priv *data = dev_get_drvdata(dev);
+	unsigned int regval;
+	int ret;
+
+	ret = temp_data_ready(data);
+	if (ret)
+		return ret;
+
 	ret = regmap_read(data->regmap, LM75_REG_TEMP, &regval);
 	if (ret)
 		return ret;
@@ -131,7 +145,7 @@ static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 		     int channel, long *val)
 {
 	struct lm75_priv *data = dev_get_drvdata(dev);
-	unsigned int wait, regval;
+	unsigned int regval;
 	int ret, reg;
 
 	switch (type) {
@@ -141,16 +155,10 @@ static int lm75_read(struct device *dev, enum hwmon_sensor_types type, u32 attr,
 			*val = (data->conf) ? 0 : 1;
 			return 0;
 		case hwmon_temp_input:
-			if (data->conf & LM75_SHUTDOWN)
-				return -ENODATA;
+			ret = temp_data_ready(data);
+			if (ret)
+				return ret;
 
-			if (time_before(data->ready_at, jiffies)) {
-				wait = data->ready_at - jiffies;
-				msleep(jiffies_to_msecs(wait));
-
-				if (data->conf & LM75_SHUTDOWN)
-					return -ENODATA;
-			}
 			reg = LM75_REG_TEMP;
 			break;
 		case hwmon_temp_max:
@@ -197,7 +205,7 @@ static int lm75_reset(struct lm75_priv *data, long val)
 
 	data->conf = val;
 	if (!val) {
-		data->ready_at = jiffies + msecs_to_jiffies(300);
+		data->ready_at = jiffies + msecs_to_jiffies(MAX_WAIT_MS);
 		pr_debug("lm75: temp reading will be ready at : %lu\n",
 			 data->ready_at);
 	}
@@ -283,6 +291,7 @@ int lm75_hw_init(struct i2c_client *client)
 
 	lm75_priv->conf = 0x0;
 	lm75_priv->client = client;
+	lm75_priv->ready_at = jiffies + msecs_to_jiffies(MAX_WAIT_MS);
 
 	mutex_init(&lm75_priv->lock);
 	i2c_set_clientdata(client, lm75_priv);
