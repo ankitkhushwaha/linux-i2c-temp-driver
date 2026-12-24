@@ -14,6 +14,15 @@
 
 #include "lm75.h"
 
+struct lm75_priv {
+	struct i2c_client *client;
+	struct device *hwmon_dev;
+	struct regmap *regmap;
+	struct mutex lock;
+	u8 conf;
+	unsigned long ready_at;
+};
+
 #define LM75_REG_TEMP 0x00
 #define LM75_REG_CONF 0x01
 #define LM75_REG_HYST 0x02
