@@ -148,6 +148,7 @@ void jhd162a_hw_deinit(struct device *dev)
 	jhd162a_unregister(lcd);
 }
 
+#if !IS_ENABLED(CONFIG_JHD162A_LCD_TEMP)
 static int jhd162a_probe(struct platform_device *pdev)
 {
 	int ret;
@@ -186,6 +187,8 @@ static struct platform_driver jhd162a_driver = {
 };
 
 module_platform_driver(jhd162a_driver);
+#endif
+
 MODULE_AUTHOR("Ankit khushwaha <ankitkhushwaha.dev@gmail.com>");
 MODULE_DESCRIPTION("driver for JHD162A character LCD");
 MODULE_LICENSE("GPL v2");

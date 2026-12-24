@@ -282,6 +282,7 @@ void lm75_hw_deinit(struct i2c_client *client)
 	mutex_destroy(&lm75_priv->lock);
 }
 
+#if !IS_ENABLED(CONFIG_JHD162A_LCD_TEMP)
 static int lm75_probe(struct i2c_client *client)
 {
 	int ret;
@@ -326,6 +327,7 @@ static struct i2c_driver lm75_driver = {
 };
 
 module_i2c_driver(lm75_driver);
+#endif
 
 MODULE_AUTHOR("Ankit khushwaha <ankitkhushwaha.dev@gmail.com>");
 MODULE_DESCRIPTION(
