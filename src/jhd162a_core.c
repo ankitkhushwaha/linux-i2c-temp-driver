@@ -5,7 +5,6 @@
 #include <linux/delay.h>
 #include <linux/kernel.h>
 
-#include "charlcd.h"
 #include "jhd162a.h"
 
 void jhd162a_set_function(struct jhd162a *jhd)

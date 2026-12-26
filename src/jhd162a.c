@@ -13,7 +13,6 @@
 #include <linux/delay.h>
 #include <linux/slab.h>
 
-#include "charlcd.h"
 #include "jhd162a.h"
 
 #define NUM_GPIO_PINS 5
@@ -179,6 +178,9 @@ void jhd162a_hw_deinit(struct jhd162a *jhd)
 }
 
 #if !IS_ENABLED(CONFIG_JHD162A_LCD_TEMP)
+
+#include "charlcd.h"
+
 static int jhd162a_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;

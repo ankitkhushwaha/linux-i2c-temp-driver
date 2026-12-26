@@ -12,7 +12,6 @@
 #include <linux/i2c.h>
 #include <linux/of_platform.h>
 
-#include "charlcd.h"
 #include "lm75.h"
 #include "jhd162a.h"
 

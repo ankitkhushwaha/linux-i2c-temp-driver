@@ -6,6 +6,14 @@
 struct charlcd;
 struct device;
 
+/* LCD flags */
+#define LCD_FLAG_B		0x0004	/* Blink on */
+#define LCD_FLAG_C		0x0008	/* Cursor on */
+#define LCD_FLAG_D		0x0010	/* Display on */
+#define LCD_FLAG_F		0x0020	/* Large font mode */
+#define LCD_FLAG_N		0x0040	/* 2-rows mode */
+#define LCD_FLAG_L		0x0080	/* Backlight enabled */
+
 /* LCD commands */
 #define LCD_CMD_DISPLAY_CLEAR 0x01 /* Clear entire display */
 
