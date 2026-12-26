@@ -53,6 +53,7 @@ void jhd162a_hw_deinit(struct jhd162a *jhd);
 void jhd162a_set_function(struct jhd162a *jhd);
 void jhd162a_display_mode(struct jhd162a *jhd);
 void jhd162a_lcd_raw_print(struct jhd162a *jhd, int c);
+void jhd162a_lcd_raw_string_print(struct jhd162a *jhd, char *msg, int len);
 void jhd162a_lcd_raw_gotoxy(struct jhd162a *jhd, unsigned int x, unsigned int y);
 void jhd162a_lcd_raw_clear_display(struct jhd162a *jhd);
 void jhd162a_raw_init_display(struct jhd162a *jhd);

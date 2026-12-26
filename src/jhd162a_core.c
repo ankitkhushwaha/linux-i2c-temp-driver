@@ -33,6 +33,14 @@ void jhd162a_display_mode(struct jhd162a *jhd)
 	jhd->write_cmd(jhd, flags);
 }
 
+void jhd162a_lcd_raw_string_print(struct jhd162a *jhd, char *msg, int len)
+{
+	int i;
+
+	for (i = 0; i < len; i++)
+		jhd162a_lcd_raw_print(jhd, msg[i]);
+}
+
 void jhd162a_lcd_raw_print(struct jhd162a *jhd, int c)
 {
 	jhd->write_data(jhd, c);
